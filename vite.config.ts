@@ -44,9 +44,18 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        // Listeners de notificaciones push (public/push-sw.js).
+        importScripts: ['push-sw.js'],
+        // La API (y los certificados que sirve) nunca se responden con el shell de la SPA.
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],
+  server: {
+    proxy: {
+      '/api': 'http://localhost:3000',
+    },
+  },
   test: {
     environment: 'node',
     globals: false,

@@ -2,8 +2,10 @@ import type { ReactNode } from 'react'
 import { VigiaWordmark } from '../brand/VigiaLogo'
 
 export interface AdminHeaderProps {
-  /** Nombre/correo del admin en sesión (hardcodeado en Fase 1). */
+  /** Nombre del usuario en sesión. */
   userLabel?: string
+  /** Rol del usuario en sesión, ya en texto (ej. "Administrador"). */
+  rolLabel?: string
   onLogout?: () => void
   /**
    * Slot de la campana de notificaciones (spec sección 8): Fase 3 conecta
@@ -44,7 +46,7 @@ function DefaultNotifBellPlaceholder() {
  * usuario/logout. La barra de demo (spec sección 9) vive aparte, justo
  * debajo (ver `DemoBar`), para que sea imposible perdérsela.
  */
-export function AdminHeader({ userLabel = 'admin@vigia.co', onLogout, notifSlot, onToggleNav }: AdminHeaderProps) {
+export function AdminHeader({ userLabel = '', rolLabel, onLogout, notifSlot, onToggleNav }: AdminHeaderProps) {
   return (
     <header className="border-b border-ink-800 bg-ink-950">
       <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
@@ -62,9 +64,11 @@ export function AdminHeader({ userLabel = 'admin@vigia.co', onLogout, notifSlot,
             </button>
           )}
           <VigiaWordmark tone="light" />
-          <span className="ml-1 hidden rounded-full border border-ink-600 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand-300 sm:inline">
-            Admin
-          </span>
+          {rolLabel && (
+            <span className="ml-1 rounded-full border border-ink-600 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand-300">
+              {rolLabel}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">

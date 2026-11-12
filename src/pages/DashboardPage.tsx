@@ -91,14 +91,16 @@ function IconAlert({ className }: { className?: string }) {
 }
 
 /**
- * Vista pública ("/", sin login) — vitrina de métricas (spec sección 10.1,
- * inspirada en el dashboard del ICCU). Todo se deriva en vivo de
+ * Dashboard ("/", exige sesión como el resto de la app) — vitrina de
+ * métricas (spec sección 10.1, inspirada en el dashboard del ICCU). Todo se
+ * deriva en vivo de
  * `useTrabajadoresConEstado` + `lib/metrics.ts`: agregar un trabajador desde
  * el panel admin, mover la fecha simulada o editar el catálogo se refleja
  * acá sin recargar (mismo store, misma fuente de verdad).
  */
 export default function DashboardPage() {
   const taladros = useVigiaStore((state) => state.taladros)
+  const demoMode = useVigiaStore((state) => state.demoMode)
   const trabajadoresConEstado = useTrabajadoresConEstado()
 
   const [filtro, setFiltro] = useState<FiltroTipo>('todos')
@@ -143,7 +145,7 @@ export default function DashboardPage() {
             <div>
               <h1 className="font-display tracking-display-lg text-2xl font-extrabold text-ink-950 sm:text-3xl">Panorama general</h1>
               <p className="mt-1 text-sm text-slate-500 sm:text-base">
-                Certificaciones al día, en riesgo y vencidas — actualizado en vivo con la fecha simulada.
+                Certificaciones al día, en riesgo y vencidas — actualizado en vivo{demoMode ? ' con la fecha simulada' : ''}.
               </p>
             </div>
 

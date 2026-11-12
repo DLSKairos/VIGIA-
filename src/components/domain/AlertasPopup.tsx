@@ -23,6 +23,7 @@ function formatearDetalle(alerta: Alerta): string | undefined {
 export function AlertasPopup() {
   const descartado = useVigiaStore((state) => state.popupAlertasDescartado)
   const descartar = useVigiaStore((state) => state.descartarPopupAlertas)
+  const demoMode = useVigiaStore((state) => state.demoMode)
   const alertas = useNotificaciones()
 
   const open = !descartado && alertas.length > 0
@@ -34,7 +35,7 @@ export function AlertasPopup() {
       open={open}
       onClose={descartar}
       title="Alertas de certificaciones"
-      description={`${alertas.length} certificación${alertas.length === 1 ? '' : 'es'} por vencer o vencidas a la fecha simulada.`}
+      description={`${alertas.length} certificaci${alertas.length === 1 ? 'ón' : 'ones'} por vencer o vencidas a la fecha ${demoMode ? 'simulada' : 'de hoy'}.`}
       size="lg"
       footer={
         <Button onClick={descartar} autoFocus>

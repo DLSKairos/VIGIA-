@@ -7,6 +7,7 @@ import { Button } from '../../../components/ui/Button'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { Input } from '../../../components/ui/Input'
 import { TBody, TD, TH, THead, TR, Table, TableContainer } from '../../../components/ui/Table'
+import { usePermisos } from '../../../hooks/usePermisos'
 import { useTrabajadoresConEstado } from '../../../hooks/useTrabajadoresConEstado'
 import { calcularMetricasTrabajador } from '../../../lib/metrics'
 import { useVigiaStore } from '../../../store/useVigiaStore'
@@ -47,6 +48,8 @@ export default function TrabajadoresListPage() {
   const cargos = useVigiaStore((state) => state.cargos)
   const taladros = useVigiaStore((state) => state.taladros)
 
+  const { puedeGestionar } = usePermisos()
+
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<FiltroTipo>('todos')
   const prefiereMovimientoReducido = useReducedMotion()
@@ -75,9 +78,11 @@ export default function TrabajadoresListPage() {
             {items.length} trabajador{items.length === 1 ? '' : 'es'} registrado{items.length === 1 ? '' : 's'}.
           </p>
         </div>
-        <Link to="/admin/trabajadores/nuevo">
-          <Button iconLeft={<IconUserPlus className="h-4 w-4" />}>Registrar trabajador</Button>
-        </Link>
+        {puedeGestionar && (
+          <Link to="/admin/trabajadores/nuevo">
+            <Button iconLeft={<IconUserPlus className="h-4 w-4" />}>Registrar trabajador</Button>
+          </Link>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

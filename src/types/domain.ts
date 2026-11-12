@@ -1,16 +1,10 @@
 /**
  * VIGÍA — Modelo de dominio (spec VIGIA.md, sección 5).
  *
- * Nota de persistencia (desviación documentada respecto al spec):
- * el spec describe `fechaInicioVigencia` como `Date`, pero acá se modela
- * como `string` en formato ISO 'yyyy-MM-dd' (el mismo formato que produce
- * un <input type="date">). Motivo: el store persiste con Zustand `persist`
- * sobre localStorage, que serializa con JSON.stringify/parse — un `Date`
- * sobrevive el `stringify` (se vuelve string) pero NO el `parse` de vuelta
- * (queda como string, no se re-hidrata a Date automáticamente). Para evitar
- * ese bug de re-hidratación se estandariza TODO lo persistido como string
- * ISO, y las funciones puras de `lib/dates.ts` son las únicas responsables
- * de convertir esos strings a `Date` para calcular (con `parseFechaISO`,
+ * Los datos viven en el servidor y llegan por `GET /api/datos` en esta misma
+ * forma. Las fechas viajan como `string` ISO 'yyyy-MM-dd' (el formato de un
+ * <input type="date">); las funciones puras de `lib/dates.ts` son las únicas
+ * responsables de convertirlas a `Date` para calcular (con `parseFechaISO`,
  * que parsea en hora LOCAL para evitar off-by-one de zona horaria).
  */
 
@@ -42,20 +36,20 @@ export interface Taladro {
 
 export type TipoTrabajador = 'operativo' | 'administrativo'
 
-/** Archivo de certificado SIMULADO: no se sube nada real (sección 3 del spec). */
-export interface ArchivoSimulado {
+/** Archivo de certificado subido al servidor (`POST /api/archivos`). */
+export interface Archivo {
   nombre: string
-  /** Preview en memoria (ej. base64 dataURL). NUNCA se persiste completo en
-   * localStorage (ver partialize del store) para no inflar el storage. */
-  preview?: string
+  /** Enlace para verlo/descargarlo. */
+  url?: string
+  publicId?: string
 }
 
 /** Certificación registrada de un trabajador puntual. */
 export interface CertTrabajador {
   certId: string
-  /** ISO 'yyyy-MM-dd'. Ver nota de persistencia arriba. */
+  /** ISO 'yyyy-MM-dd'. */
   fechaInicioVigencia: string
-  archivo?: ArchivoSimulado
+  archivo?: Archivo
 }
 
 export interface Trabajador {
@@ -77,7 +71,7 @@ export type EstadoCert = 'vigente' | 'por_vencer' | 'critico' | 'vencido' | 'fal
 /**
  * Certificación de un trabajador CON su estado ya calculado.
  *
- * IMPORTANTE: este tipo NUNCA se persiste. Siempre se deriva en tiempo real
+ * IMPORTANTE: este tipo NUNCA se guarda. Siempre se deriva en tiempo real
  * (ver `lib/estado.ts`) a partir de: catálogo de certificaciones + cargo del
  * trabajador + sus `CertTrabajador` registrados + `hoySimulada`. Así, editar
  * un cargo o una certificación en Parametrización recalcula en vivo a todos
@@ -95,5 +89,15 @@ export interface CertificacionConEstado {
   /** undefined si el estado es 'faltante' */
   diasRestantes?: number
   estado: EstadoCert
-  archivo?: ArchivoSimulado
+  archivo?: Archivo
+}
+
+export type Rol = 'admin' | 'gestor' | 'consulta'
+
+/** Usuario en sesión (`POST /api/auth/login`, `GET /api/auth/me`). */
+export interface Usuario {
+  id: string
+  nombre: string
+  email: string
+  rol: Rol
 }

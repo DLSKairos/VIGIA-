@@ -1,18 +1,24 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { buildInitialState } from '../data/seed'
+import { configurarApi } from '../api'
 import { createAuthSlice, type AuthSlice } from './slices/authSlice'
 import { createCatalogSlice, type CatalogSlice } from './slices/catalogSlice'
 import { createDemoSlice, type DemoSlice } from './slices/demoSlice'
+import { createServidorSlice, type ServidorSlice } from './slices/servidorSlice'
 import { createTrabajadoresSlice, type TrabajadoresSlice } from './slices/trabajadoresSlice'
 import { createUiSlice, type UiSlice } from './slices/uiSlice'
 
 /**
- * VIGÍA — store global (Zustand + `persist` sobre localStorage).
+ * VIGÍA — store global (Zustand).
+ *
+ * Los datos viven en el servidor: el store es la fuente para la UI, pero se
+ * llena desde `GET /api/datos` y cada mutación llama a la API y vuelve a
+ * cargarlo completo (ver `servidorSlice`). `persist` solo guarda la sesión
+ * (`token`, `usuario`) y la fecha simulada de la barra de demo.
  *
  * ─────────────────────────────────────────────────────────────────────────
  * REGLA ARQUITECTÓNICA (léela antes de tocar cualquier slice o agregar uno
- * nuevo en fases siguientes):
+ * nuevo):
  *
  *   Ningún slice guarda `estado` (EstadoCert) ni `diasRestantes`.
  *
@@ -23,27 +29,11 @@ import { createUiSlice, type UiSlice } from './slices/uiSlice'
  *
  * Gracias a esto, mover la fecha simulada (barra de demo) o editar un cargo
  * / certificación en Parametrización recalcula EN VIVO a todos los
- * trabajadores existentes, sin tener que buscar y migrar valores ya
- * guardados. Si en una fase futura sientes la tentación de cachear un
- * "estado" en el store para "optimizar", NO lo hagas: rompe justamente la
- * garantía que hace funcionar la demo (sección 15 del spec: mover el tiempo
- * y ver todo recalcularse en vivo).
- *
- * Por qué Zustand + persist (y no Context API): `hoySimulada` cambia con
- * frecuencia durante la demo y dispara recálculo transversal (dashboard,
- * notificaciones, badges, bandera "No apto"). Con selectores de Zustand
- * cada componente solo re-renderiza si el slice que le importa cambia
- * (en vez de que todo el árbol re-renderice como pasaría con un solo
- * Context). `persist` cubre el requisito del spec de que los cambios del
- * demo sobrevivan a un refresh (sección 3).
+ * trabajadores existentes. Si sientes la tentación de cachear un "estado" en
+ * el store para "optimizar", NO lo hagas.
  * ─────────────────────────────────────────────────────────────────────────
  */
-export type VigiaStore = CatalogSlice & TrabajadoresSlice & DemoSlice & AuthSlice & UiSlice
-
-// Se calcula una sola vez, al cargar el módulo, para que el seed de
-// trabajadores y `hoySimulada` queden sincronizados al mismo instante.
-const ahora = new Date()
-const seedInicial = buildInitialState(ahora)
+export type VigiaStore = CatalogSlice & TrabajadoresSlice & DemoSlice & AuthSlice & UiSlice & ServidorSlice
 
 export const useVigiaStore = create<VigiaStore>()(
   persist(
@@ -53,37 +43,23 @@ export const useVigiaStore = create<VigiaStore>()(
       ...createDemoSlice(...a),
       ...createAuthSlice(...a),
       ...createUiSlice(...a),
-      // Sobrescribe los valores por defecto ([]) de cada slice con el seed
-      // inicial (spec sección 14). Si ya hay datos en localStorage, `persist`
-      // los reemplaza sobre esto al rehidratar (ver `partialize` abajo).
-      cargos: seedInicial.cargos,
-      certificaciones: seedInicial.certificaciones,
-      taladros: seedInicial.taladros,
-      trabajadores: seedInicial.trabajadores,
-      hoySimulada: ahora.toISOString(),
+      ...createServidorSlice(...a),
     }),
     {
       name: 'vigia-storage',
-      version: 1,
-      // No persistimos el `preview` (base64) de los archivos simulados para
-      // no inflar localStorage: solo el nombre del archivo sobrevive a un
-      // refresh. Tampoco persistimos flags de UI de sesión (notifPanelOpen,
-      // popupAlertasDescartado): esos vuelven a su valor por defecto en cada
-      // carga de la app.
+      // v1 era la maqueta (guardaba todo el dataset en localStorage): se descarta.
+      version: 2,
+      migrate: () => ({}),
       partialize: (state) => ({
-        cargos: state.cargos,
-        certificaciones: state.certificaciones,
-        taladros: state.taladros,
-        trabajadores: state.trabajadores.map((trabajador) => ({
-          ...trabajador,
-          certificaciones: trabajador.certificaciones.map((cert) => ({
-            ...cert,
-            archivo: cert.archivo ? { nombre: cert.archivo.nombre } : undefined,
-          })),
-        })),
+        token: state.token,
+        usuario: state.usuario,
         hoySimulada: state.hoySimulada,
-        isAuthenticated: state.isAuthenticated,
       }),
     },
   ),
 )
+
+configurarApi({
+  obtenerToken: () => useVigiaStore.getState().token,
+  alPerderSesion: () => useVigiaStore.getState().logout(),
+})

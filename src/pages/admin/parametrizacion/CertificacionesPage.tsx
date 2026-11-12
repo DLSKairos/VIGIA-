@@ -6,6 +6,8 @@ import { Modal } from '../../../components/ui/Modal'
 import { Select } from '../../../components/ui/Select'
 import { TBody, TD, TH, THead, TR, Table, TableContainer } from '../../../components/ui/Table'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { useAccion } from '../../../hooks/useAccion'
+import { usePermisos } from '../../../hooks/usePermisos'
 import type { Certificacion, TipoCertificacion } from '../../../types/domain'
 import { useVigiaStore } from '../../../store/useVigiaStore'
 
@@ -31,7 +33,8 @@ function IconPlus({ className }: { className?: string }) {
 }
 
 /** Parametrización > Certificaciones (catálogo, spec sección 10.2): nombre,
- * tipo (ingreso/permanencia), vigencia en meses. CRUD simple sobre `catalogSlice`. */
+ * tipo (ingreso/permanencia), vigencia en meses. CRUD simple sobre
+ * `catalogSlice`; solo el rol admin ve las acciones (el resto, solo lectura). */
 export default function CertificacionesPage() {
   const certificaciones = useVigiaStore((state) => state.certificaciones)
   const cargos = useVigiaStore((state) => state.cargos)
@@ -42,53 +45,57 @@ export default function CertificacionesPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(FORM_VACIO)
-  const [error, setError] = useState<string | null>(null)
+  const guardar = useAccion()
+  const borrar = useAccion()
   const [borrarObjetivo, setBorrarObjetivo] = useState<Certificacion | null>(null)
+  const { esAdmin } = usePermisos()
 
   function abrirNueva() {
     setEditingId(null)
     setForm(FORM_VACIO)
-    setError(null)
+    guardar.setError(null)
     setModalOpen(true)
   }
 
   function abrirEditar(cert: Certificacion) {
     setEditingId(cert.id)
     setForm({ nombre: cert.nombre, tipo: cert.tipo, vigenciaMeses: String(cert.vigenciaMeses) })
-    setError(null)
+    guardar.setError(null)
     setModalOpen(true)
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function abrirBorrar(cert: Certificacion) {
+    borrar.setError(null)
+    setBorrarObjetivo(cert)
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const nombre = form.nombre.trim()
     const vigenciaMeses = Number(form.vigenciaMeses)
 
     if (!nombre) {
-      setError('El nombre es obligatorio.')
+      guardar.setError('El nombre es obligatorio.')
       return
     }
     if (!Number.isFinite(vigenciaMeses) || vigenciaMeses <= 0) {
-      setError('La vigencia debe ser un número de meses mayor a 0.')
+      guardar.setError('La vigencia debe ser un número de meses mayor a 0.')
       return
     }
 
-    if (editingId) {
-      actualizarCertificacion(editingId, { nombre, tipo: form.tipo, vigenciaMeses })
-    } else {
-      agregarCertificacion({ id: crypto.randomUUID(), nombre, tipo: form.tipo, vigenciaMeses })
-    }
-    setModalOpen(false)
+    const datos = { nombre, tipo: form.tipo, vigenciaMeses }
+    const ok = await guardar.ejecutar(() => (editingId ? actualizarCertificacion(editingId, datos) : agregarCertificacion(datos)))
+    if (ok) setModalOpen(false)
   }
 
   function cargosQueLaUsan(certId: string) {
     return cargos.filter((cargo) => cargo.certificacionesRequeridas.includes(certId))
   }
 
-  function confirmarBorrado() {
+  async function confirmarBorrado() {
     if (!borrarObjetivo) return
-    eliminarCertificacion(borrarObjetivo.id)
-    setBorrarObjetivo(null)
+    const { id } = borrarObjetivo
+    if (await borrar.ejecutar(() => eliminarCertificacion(id))) setBorrarObjetivo(null)
   }
 
   return (
@@ -98,9 +105,11 @@ export default function CertificacionesPage() {
           <h1 className="font-display tracking-display-lg text-2xl font-bold text-ink-950">Certificaciones</h1>
           <p className="mt-1 text-sm text-slate-500">Catálogo parametrizable: nombre, tipo y vigencia en meses.</p>
         </div>
-        <Button iconLeft={<IconPlus className="h-4 w-4" />} onClick={abrirNueva}>
-          Nueva certificación
-        </Button>
+        {esAdmin && (
+          <Button iconLeft={<IconPlus className="h-4 w-4" />} onClick={abrirNueva}>
+            Nueva certificación
+          </Button>
+        )}
       </div>
 
       {certificaciones.length === 0 ? (
@@ -114,7 +123,7 @@ export default function CertificacionesPage() {
                 <TH>Tipo</TH>
                 <TH>Vigencia</TH>
                 <TH>Usada por</TH>
-                <TH className="text-right">Acciones</TH>
+                {esAdmin && <TH className="text-right">Acciones</TH>}
               </TR>
             </THead>
             <TBody>
@@ -128,16 +137,18 @@ export default function CertificacionesPage() {
                     </TD>
                     <TD className="font-mono">{cert.vigenciaMeses} meses</TD>
                     <TD className="text-slate-500">{usadaPor.length > 0 ? usadaPor.map((c) => c.nombre).join(', ') : '—'}</TD>
-                    <TD>
-                      <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => abrirEditar(cert)}>
-                          Editar
-                        </Button>
-                        <Button variant="ghost" size="sm" className="text-estado-vencido hover:bg-estado-vencido-soft-bg" onClick={() => setBorrarObjetivo(cert)}>
-                          Eliminar
-                        </Button>
-                      </div>
-                    </TD>
+                    {esAdmin && (
+                      <TD>
+                        <div className="flex justify-end gap-2">
+                          <Button variant="ghost" size="sm" onClick={() => abrirEditar(cert)}>
+                            Editar
+                          </Button>
+                          <Button variant="ghost" size="sm" className="text-estado-vencido hover:bg-estado-vencido-soft-bg" onClick={() => abrirBorrar(cert)}>
+                            Eliminar
+                          </Button>
+                        </div>
+                      </TD>
+                    )}
                   </TR>
                 )
               })}
@@ -156,7 +167,7 @@ export default function CertificacionesPage() {
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
               Cancelar
             </Button>
-            <Button type="submit" form="form-certificacion">
+            <Button type="submit" form="form-certificacion" loading={guardar.cargando}>
               Guardar
             </Button>
           </>
@@ -185,7 +196,7 @@ export default function CertificacionesPage() {
             value={form.vigenciaMeses}
             onChange={(e) => setForm((f) => ({ ...f, vigenciaMeses: e.target.value }))}
           />
-          {error && <p className="text-sm font-medium text-estado-vencido">{error}</p>}
+          {guardar.error && <p className="text-sm font-medium text-estado-vencido">{guardar.error}</p>}
         </form>
       </Modal>
 
@@ -198,7 +209,7 @@ export default function CertificacionesPage() {
           borrarObjetivo && cargosQueLaUsan(borrarObjetivo.id).length > 0
             ? `${cargosQueLaUsan(borrarObjetivo.id).length} cargo(s) la exigen actualmente: ${cargosQueLaUsan(borrarObjetivo.id)
                 .map((c) => c.nombre)
-                .join(', ')}. Dejarán de requerirla.`
+                .join(', ')}. No se puede eliminar mientras esté en uso.`
             : undefined
         }
         footer={
@@ -206,7 +217,7 @@ export default function CertificacionesPage() {
             <Button variant="ghost" onClick={() => setBorrarObjetivo(null)}>
               Cancelar
             </Button>
-            <Button variant="danger" onClick={confirmarBorrado}>
+            <Button variant="danger" loading={borrar.cargando} onClick={confirmarBorrado}>
               Eliminar
             </Button>
           </>
@@ -215,6 +226,7 @@ export default function CertificacionesPage() {
         <p className="text-sm text-slate-600">
           Se eliminará <strong>{borrarObjetivo?.nombre}</strong> del catálogo. Esta acción no se puede deshacer.
         </p>
+        {borrar.error && <p className="mt-3 text-sm font-medium text-estado-vencido">{borrar.error}</p>}
       </Modal>
     </div>
   )

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { CertificadoAdjunto } from '../../../components/domain/CertificadoAdjunto'
+import { Navigate, useNavigate } from 'react-router-dom'
+import { ArchivoNombre, CertificadoAdjunto } from '../../../components/domain/CertificadoAdjunto'
 import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
 import { Card, CardContent } from '../../../components/ui/Card'
@@ -9,14 +9,16 @@ import { DatePicker } from '../../../components/ui/DatePicker'
 import { Input } from '../../../components/ui/Input'
 import { Select } from '../../../components/ui/Select'
 import { Stepper, type StepperStep } from '../../../components/ui/Stepper'
+import { useAccion } from '../../../hooks/useAccion'
 import { useHoySimulada } from '../../../hooks/useHoySimulada'
+import { usePermisos } from '../../../hooks/usePermisos'
 import { toISODateString } from '../../../lib/dates'
 import { useVigiaStore } from '../../../store/useVigiaStore'
-import type { ArchivoSimulado, CertTrabajador, TipoTrabajador } from '../../../types/domain'
+import type { Archivo, CertTrabajador, TipoTrabajador } from '../../../types/domain'
 
 interface CertFormEntry {
   fechaInicioVigencia: string
-  archivo?: ArchivoSimulado
+  archivo?: Archivo
 }
 
 function IconCheck({ className }: { className?: string }) {
@@ -63,8 +65,12 @@ export default function TrabajadorNuevoPage() {
   // Paso 4 (certificaciones)
   const [certsForm, setCertsForm] = useState<Record<string, CertFormEntry>>({})
   const [errorPaso4, setErrorPaso4] = useState<string | null>(null)
+  // Nº de certificados subiéndose: mientras haya alguno no se deja avanzar.
+  const [subidasEnCurso, setSubidasEnCurso] = useState(0)
 
+  const guardar = useAccion()
   const [guardado, setGuardado] = useState(false)
+  const { puedeGestionar } = usePermisos()
 
   const cargoSeleccionado = cargos.find((c) => c.id === cargoId)
   const certsRequeridas = useMemo(
@@ -162,7 +168,7 @@ export default function TrabajadorNuevoPage() {
     ? { duration: 0.15, ease: 'easeOut' as const }
     : { type: 'spring' as const, stiffness: 400, damping: 40, mass: 1 }
 
-  function handleGuardar(event: FormEvent) {
+  async function handleGuardar(event: FormEvent) {
     event.preventDefault()
 
     const certificacionesTrabajador: CertTrabajador[] =
@@ -174,20 +180,22 @@ export default function TrabajadorNuevoPage() {
           }))
         : []
 
-    const nuevoId = crypto.randomUUID()
-
-    agregarTrabajador({
-      id: nuevoId,
-      nombre: nombre.trim(),
-      documento: documento.trim(),
-      tipo,
-      cargoId: tipo === 'operativo' ? cargoId : undefined,
-      taladroId: tipo === 'operativo' ? taladroId : undefined,
-      certificaciones: certificacionesTrabajador,
+    await guardar.ejecutar(async () => {
+      const creado = await agregarTrabajador({
+        nombre: nombre.trim(),
+        documento: documento.trim(),
+        tipo,
+        cargoId: tipo === 'operativo' ? cargoId : undefined,
+        taladroId: tipo === 'operativo' ? taladroId : undefined,
+        certificaciones: certificacionesTrabajador,
+      })
+      setGuardado(true)
+      window.setTimeout(() => navigate(`/admin/trabajadores/${creado.id}`), 600)
     })
+  }
 
-    setGuardado(true)
-    window.setTimeout(() => navigate(`/admin/trabajadores/${nuevoId}`), 600)
+  if (!puedeGestionar) {
+    return <Navigate to="/admin/trabajadores" replace />
   }
 
   return (
@@ -299,6 +307,7 @@ export default function TrabajadorNuevoPage() {
                               }
                             />
                             <CertificadoAdjunto
+                              onSubiendoChange={(subiendo) => setSubidasEnCurso((n) => n + (subiendo ? 1 : -1))}
                               value={certsForm[cert.id]?.archivo}
                               onChange={(archivo) => setCertsForm((f) => ({ ...f, [cert.id]: { ...f[cert.id], fechaInicioVigencia: f[cert.id]?.fechaInicioVigencia ?? '', archivo } }))}
                             />
@@ -335,9 +344,7 @@ export default function TrabajadorNuevoPage() {
                             <span className="flex items-center gap-2 text-slate-500">
                               <span className="font-mono">{certsForm[cert.id]?.fechaInicioVigencia}</span>
                               {certsForm[cert.id]?.archivo && (
-                                <Badge tone="success" size="sm">
-                                  {certsForm[cert.id]?.archivo?.nombre}
-                                </Badge>
+                                <ArchivoNombre archivo={certsForm[cert.id].archivo!} className="max-w-40 truncate text-xs" />
                               )}
                             </span>
                           </li>
@@ -346,7 +353,9 @@ export default function TrabajadorNuevoPage() {
                     </div>
                   )}
 
-                  <Button type="submit" size="lg" loading={guardado} iconLeft={guardado ? <IconCheck className="h-4 w-4" /> : undefined}>
+                  {guardar.error && <p className="text-sm font-medium text-estado-vencido">{guardar.error}</p>}
+
+                  <Button type="submit" size="lg" loading={guardar.cargando || guardado} iconLeft={guardado ? <IconCheck className="h-4 w-4" /> : undefined}>
                     {guardado ? 'Trabajador guardado' : 'Guardar trabajador'}
                   </Button>
                 </form>
@@ -360,7 +369,7 @@ export default function TrabajadorNuevoPage() {
               <Button type="button" variant="ghost" onClick={irAtras} disabled={paso === 0}>
                 Atrás
               </Button>
-              <Button type="button" onClick={irSiguiente}>
+              <Button type="button" onClick={irSiguiente} disabled={subidasEnCurso > 0}>
                 Continuar
               </Button>
             </div>

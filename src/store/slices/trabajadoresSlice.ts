@@ -1,59 +1,45 @@
 import type { StateCreator } from 'zustand'
-import type { ArchivoSimulado, Trabajador } from '../../types/domain'
+import type { Archivo, Trabajador } from '../../types/domain'
 import type { VigiaStore } from '../useVigiaStore'
 
+/** Trabajadores: cada acción llama a la API (roles admin y gestor) y recarga
+ * los datos. Lanzan si la API falla. */
 export interface TrabajadoresSlice {
   trabajadores: Trabajador[]
 
-  agregarTrabajador: (trabajador: Trabajador) => void
+  /** Devuelve el trabajador creado (con el id que generó el servidor). */
+  agregarTrabajador: (trabajador: Omit<Trabajador, 'id'>) => Promise<Trabajador>
+  actualizarTrabajador: (
+    trabajadorId: string,
+    cambios: Partial<Pick<Trabajador, 'nombre' | 'documento' | 'tipo' | 'cargoId' | 'taladroId'>>,
+  ) => Promise<unknown>
+  eliminarTrabajador: (trabajadorId: string) => Promise<unknown>
 
   /**
-   * Renueva una certificación de un trabajador: hace UPSERT por `certId`
-   * (nunca duplica un CertTrabajador para la misma certificación). Si
-   * `certId` ya estaba registrado, reemplaza su fechaInicioVigencia (y su
-   * archivo, si se provee uno nuevo); si no existía, lo agrega. El estado
-   * resultante (vigente/vencido/etc.) NO se guarda acá: se recalcula en vivo
-   * en el próximo render con `lib/estado.ts`.
+   * Renueva (o registra, si faltaba) una certificación de un trabajador. Sin
+   * `archivo` el servidor conserva el anterior. El estado resultante
+   * (vigente/vencido/etc.) NO se guarda: se recalcula en vivo con
+   * `lib/estado.ts`.
    */
   renovarCertificacion: (
     trabajadorId: string,
     certId: string,
     nuevaFechaInicio: string,
-    archivo?: ArchivoSimulado,
-  ) => void
+    archivo?: Archivo,
+  ) => Promise<unknown>
 }
 
-export const createTrabajadoresSlice: StateCreator<VigiaStore, [], [], TrabajadoresSlice> = (
-  set,
-) => ({
+export const createTrabajadoresSlice: StateCreator<VigiaStore, [], [], TrabajadoresSlice> = (_set, get) => ({
   trabajadores: [],
 
-  agregarTrabajador: (trabajador) =>
-    set((state) => ({ trabajadores: [...state.trabajadores, trabajador] })),
+  agregarTrabajador: (trabajador) => get().mutar<Trabajador>('/trabajadores', { method: 'POST', body: trabajador }),
+  actualizarTrabajador: (trabajadorId, cambios) =>
+    get().mutar(`/trabajadores/${trabajadorId}`, { method: 'PATCH', body: cambios }),
+  eliminarTrabajador: (trabajadorId) => get().mutar(`/trabajadores/${trabajadorId}`, { method: 'DELETE' }),
 
   renovarCertificacion: (trabajadorId, certId, nuevaFechaInicio, archivo) =>
-    set((state) => ({
-      trabajadores: state.trabajadores.map((trabajador) => {
-        if (trabajador.id !== trabajadorId) return trabajador
-
-        const yaRegistrada = trabajador.certificaciones.some((cert) => cert.certId === certId)
-
-        const certificaciones = yaRegistrada
-          ? trabajador.certificaciones.map((cert) =>
-              cert.certId === certId
-                ? {
-                    ...cert,
-                    fechaInicioVigencia: nuevaFechaInicio,
-                    archivo: archivo ?? cert.archivo,
-                  }
-                : cert,
-            )
-          : [
-              ...trabajador.certificaciones,
-              { certId, fechaInicioVigencia: nuevaFechaInicio, archivo },
-            ]
-
-        return { ...trabajador, certificaciones }
-      }),
-    })),
+    get().mutar(`/trabajadores/${trabajadorId}/certificaciones/${certId}`, {
+      method: 'PUT',
+      body: { fechaInicioVigencia: nuevaFechaInicio, archivo },
+    }),
 })

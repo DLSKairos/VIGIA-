@@ -1,6 +1,8 @@
-import { type ChangeEvent, useId, useRef } from 'react'
-import type { ArchivoSimulado } from '../../types/domain'
+import { type ChangeEvent, useId, useRef, useState } from 'react'
+import { api, mensajeError } from '../../api'
+import type { Archivo } from '../../types/domain'
 import { Button } from '../ui/Button'
+import { cn } from '../ui/cn'
 
 function IconPaperclip({ className }: { className?: string }) {
   return (
@@ -33,31 +35,57 @@ function IconX({ className }: { className?: string }) {
   )
 }
 
+const TIPOS_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+const TAMANO_MAXIMO = 5 * 1024 * 1024
+
 export interface CertificadoAdjuntoProps {
   label?: string
-  value?: ArchivoSimulado
-  onChange: (archivo: ArchivoSimulado | undefined) => void
+  value?: Archivo
+  onChange: (archivo: Archivo | undefined) => void
   helperText?: string
+  /** Avisa mientras hay una subida en curso (para no guardar el formulario a medias). */
+  onSubiendoChange?: (subiendo: boolean) => void
 }
 
 /**
- * Adjuntar certificado SIMULADO (spec sección 3 y 11): ningún archivo se
- * sube a ningún lado. Si el usuario elige un archivo real de su disco, se
- * usa solo para mostrar un chip con el nombre (y, si es una imagen, un
- * preview en memoria vía `URL.createObjectURL`) — nunca se persiste el
- * contenido, solo el nombre sobrevive a un refresh (ver `partialize` del
- * store).
+ * Adjuntar certificado (spec sección 11): al elegir un archivo lo sube con
+ * `POST /api/archivos` y entrega `{ nombre, url, publicId }` al formulario.
+ * Acepta PDF/JPG/PNG/WEBP hasta 5 MB (el servidor valida lo mismo).
  */
-export function CertificadoAdjunto({ label = 'Certificado (simulado)', value, onChange, helperText }: CertificadoAdjuntoProps) {
+export function CertificadoAdjunto({ label = 'Certificado', value, onChange, helperText, onSubiendoChange }: CertificadoAdjuntoProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
+  const [subiendo, setSubiendo] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
-    if (!file) return
-    const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
-    onChange({ nombre: file.name, preview })
     event.target.value = ''
+    if (!file) return
+
+    if (!TIPOS_PERMITIDOS.includes(file.type)) {
+      setError('Formato no permitido. Usa PDF, JPG, PNG o WEBP.')
+      return
+    }
+    if (file.size > TAMANO_MAXIMO) {
+      setError('El archivo supera el máximo de 5 MB.')
+      return
+    }
+
+    const formData = new FormData()
+    formData.append('archivo', file)
+
+    setError(null)
+    setSubiendo(true)
+    onSubiendoChange?.(true)
+    try {
+      onChange(await api<Archivo>('/archivos', { method: 'POST', body: formData }))
+    } catch (e) {
+      setError(mensajeError(e))
+    } finally {
+      setSubiendo(false)
+      onSubiendoChange?.(false)
+    }
   }
 
   return (
@@ -66,18 +94,21 @@ export function CertificadoAdjunto({ label = 'Certificado (simulado)', value, on
         {label}
       </span>
 
-      <input ref={inputRef} type="file" className="sr-only" aria-labelledby={inputId} onChange={handleFileChange} />
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png,.webp"
+        className="sr-only"
+        aria-labelledby={inputId}
+        onChange={handleFileChange}
+      />
 
       {value ? (
         <div className="flex items-center gap-2.5 rounded-vigia-sm border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
-          {value.preview ? (
-            <img src={value.preview} alt="" className="h-8 w-8 shrink-0 rounded object-cover" />
-          ) : (
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-brand-100 text-brand-700">
-              <IconFile className="h-4 w-4" />
-            </span>
-          )}
-          <span className="min-w-0 flex-1 truncate text-ink-800">{value.nombre}</span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-brand-100 text-brand-700">
+            <IconFile className="h-4 w-4" />
+          </span>
+          <ArchivoNombre archivo={value} className="min-w-0 flex-1 truncate" />
           <button
             type="button"
             onClick={() => onChange(undefined)}
@@ -88,12 +119,41 @@ export function CertificadoAdjunto({ label = 'Certificado (simulado)', value, on
           </button>
         </div>
       ) : (
-        <Button type="button" variant="outline" size="md" iconLeft={<IconPaperclip className="h-4 w-4" />} onClick={() => inputRef.current?.click()}>
-          Adjuntar certificado
+        <Button
+          type="button"
+          variant="outline"
+          size="md"
+          loading={subiendo}
+          iconLeft={<IconPaperclip className="h-4 w-4" />}
+          onClick={() => inputRef.current?.click()}
+        >
+          {subiendo ? 'Subiendo…' : 'Adjuntar certificado'}
         </Button>
       )}
 
-      {helperText && <p className="text-xs text-slate-500">{helperText}</p>}
+      {error ? (
+        <p role="alert" className="text-xs font-medium text-estado-vencido">
+          {error}
+        </p>
+      ) : (
+        helperText && <p className="text-xs text-slate-500">{helperText}</p>
+      )}
     </div>
+  )
+}
+
+/** Nombre de un certificado: enlace para verlo/descargarlo (nueva pestaña)
+ * si el archivo tiene `url`; texto plano si no. */
+export function ArchivoNombre({ archivo, className }: { archivo: Archivo; className?: string }) {
+  if (!archivo.url) return <span className={cn('text-ink-800', className)}>{archivo.nombre}</span>
+  return (
+    <a
+      href={archivo.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn('font-medium text-brand-700 hover:underline', className)}
+    >
+      {archivo.nombre}
+    </a>
   )
 }

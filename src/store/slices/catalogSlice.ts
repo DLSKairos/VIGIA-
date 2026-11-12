@@ -4,60 +4,40 @@ import type { VigiaStore } from '../useVigiaStore'
 
 /**
  * Catálogo parametrizable desde Admin > Parametrización: cargos,
- * certificaciones y taladros. CRUD simple, sin validaciones de negocio
- * complejas (eso lo resuelve la UI en fase 3, ej. no dejar id vacío).
+ * certificaciones y taladros. Cada acción llama a la API (solo rol admin) y
+ * recarga los datos; los ids los genera el servidor. Lanzan si la API falla.
  */
 export interface CatalogSlice {
   cargos: Cargo[]
   certificaciones: Certificacion[]
   taladros: Taladro[]
 
-  agregarCargo: (cargo: Cargo) => void
-  actualizarCargo: (cargoId: string, cambios: Partial<Omit<Cargo, 'id'>>) => void
-  eliminarCargo: (cargoId: string) => void
+  agregarCargo: (cargo: Omit<Cargo, 'id'>) => Promise<unknown>
+  actualizarCargo: (cargoId: string, cambios: Partial<Omit<Cargo, 'id'>>) => Promise<unknown>
+  eliminarCargo: (cargoId: string) => Promise<unknown>
 
-  agregarCertificacion: (certificacion: Certificacion) => void
-  actualizarCertificacion: (certId: string, cambios: Partial<Omit<Certificacion, 'id'>>) => void
-  eliminarCertificacion: (certId: string) => void
+  agregarCertificacion: (certificacion: Omit<Certificacion, 'id'>) => Promise<unknown>
+  actualizarCertificacion: (certId: string, cambios: Partial<Omit<Certificacion, 'id'>>) => Promise<unknown>
+  eliminarCertificacion: (certId: string) => Promise<unknown>
 
-  agregarTaladro: (taladro: Taladro) => void
-  actualizarTaladro: (taladroId: string, cambios: Partial<Omit<Taladro, 'id'>>) => void
-  eliminarTaladro: (taladroId: string) => void
+  agregarTaladro: (taladro: Omit<Taladro, 'id'>) => Promise<unknown>
+  actualizarTaladro: (taladroId: string, cambios: Partial<Omit<Taladro, 'id'>>) => Promise<unknown>
 }
 
-export const createCatalogSlice: StateCreator<VigiaStore, [], [], CatalogSlice> = (set) => ({
+export const createCatalogSlice: StateCreator<VigiaStore, [], [], CatalogSlice> = (_set, get) => ({
   cargos: [],
   certificaciones: [],
   taladros: [],
 
-  agregarCargo: (cargo) => set((state) => ({ cargos: [...state.cargos, cargo] })),
-  actualizarCargo: (cargoId, cambios) =>
-    set((state) => ({
-      cargos: state.cargos.map((cargo) => (cargo.id === cargoId ? { ...cargo, ...cambios } : cargo)),
-    })),
-  eliminarCargo: (cargoId) =>
-    set((state) => ({ cargos: state.cargos.filter((cargo) => cargo.id !== cargoId) })),
+  agregarCargo: (cargo) => get().mutar('/cargos', { method: 'POST', body: cargo }),
+  actualizarCargo: (cargoId, cambios) => get().mutar(`/cargos/${cargoId}`, { method: 'PATCH', body: cambios }),
+  eliminarCargo: (cargoId) => get().mutar(`/cargos/${cargoId}`, { method: 'DELETE' }),
 
-  agregarCertificacion: (certificacion) =>
-    set((state) => ({ certificaciones: [...state.certificaciones, certificacion] })),
+  agregarCertificacion: (certificacion) => get().mutar('/certificaciones', { method: 'POST', body: certificacion }),
   actualizarCertificacion: (certId, cambios) =>
-    set((state) => ({
-      certificaciones: state.certificaciones.map((cert) =>
-        cert.id === certId ? { ...cert, ...cambios } : cert,
-      ),
-    })),
-  eliminarCertificacion: (certId) =>
-    set((state) => ({
-      certificaciones: state.certificaciones.filter((cert) => cert.id !== certId),
-    })),
+    get().mutar(`/certificaciones/${certId}`, { method: 'PATCH', body: cambios }),
+  eliminarCertificacion: (certId) => get().mutar(`/certificaciones/${certId}`, { method: 'DELETE' }),
 
-  agregarTaladro: (taladro) => set((state) => ({ taladros: [...state.taladros, taladro] })),
-  actualizarTaladro: (taladroId, cambios) =>
-    set((state) => ({
-      taladros: state.taladros.map((taladro) =>
-        taladro.id === taladroId ? { ...taladro, ...cambios } : taladro,
-      ),
-    })),
-  eliminarTaladro: (taladroId) =>
-    set((state) => ({ taladros: state.taladros.filter((taladro) => taladro.id !== taladroId) })),
+  agregarTaladro: (taladro) => get().mutar('/taladros', { method: 'POST', body: taladro }),
+  actualizarTaladro: (taladroId, cambios) => get().mutar(`/taladros/${taladroId}`, { method: 'PATCH', body: cambios }),
 })

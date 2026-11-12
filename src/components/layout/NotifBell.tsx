@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { EstadoBadge } from '../domain/EstadoBadge'
 import { type Alerta, useNotificaciones } from '../../hooks/useNotificaciones'
+import { usePush } from '../../hooks/usePush'
 import { useVigiaStore } from '../../store/useVigiaStore'
 
 function IconBell({ className }: { className?: string }) {
@@ -27,7 +28,8 @@ function formatearDetalle(alerta: Alerta): string | undefined {
 /**
  * Campana de notificaciones del admin (spec sección 8): contador de
  * certificaciones a 30 días, a 15 días y vencidas, con panel desplegable
- * agrupado y enlace directo al trabajador. Conectada a `uiSlice`
+ * agrupado y enlace directo al trabajador, más el control para activar las
+ * notificaciones push en este dispositivo. Conectada a `uiSlice`
  * (`notifPanelOpen`/`toggleNotifPanel`) para que el estado del panel sea
  * accesible desde cualquier parte si se necesita en el futuro.
  */
@@ -38,6 +40,7 @@ export function NotifBell() {
   const setOpen = useVigiaStore((state) => state.setNotifPanelOpen)
   const containerRef = useRef<HTMLDivElement>(null)
   const reduceMotion = useReducedMotion()
+  const push = usePush()
 
   useEffect(() => {
     if (!open) return
@@ -116,6 +119,20 @@ export function NotifBell() {
                   </li>
                 ))}
               </ul>
+            )}
+
+            {push.disponible && (
+              <div className="border-t border-slate-100 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={push.activo ? push.desactivar : push.activar}
+                  disabled={push.ocupado}
+                  className="cursor-pointer text-left text-sm font-medium text-brand-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                >
+                  {push.activo ? 'Desactivar notificaciones en este dispositivo' : 'Activar notificaciones en este dispositivo'}
+                </button>
+                {push.error && <p className="mt-1 text-xs font-medium text-estado-vencido">{push.error}</p>}
+              </div>
             )}
           </motion.div>
         )}

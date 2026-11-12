@@ -1,18 +1,19 @@
 import { type FormEvent, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
+import { mensajeError } from '../api'
 import { VigiaWordmark } from '../components/brand/VigiaLogo'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { useVigiaStore } from '../store/useVigiaStore'
 
 /**
- * Login del panel admin (spec sección 5.5 y 10.2). Las credenciales se
- * muestran como pista a propósito: es un demo comercial y quien lo
- * presenta no es el desarrollador.
+ * Login (spec sección 10.2). Toda la app exige sesión. La pista de
+ * credenciales solo se muestra si el servidor está en modo demo.
  */
 export default function LoginPage() {
-  const isAuthenticated = useVigiaStore((state) => state.isAuthenticated)
+  const token = useVigiaStore((state) => state.token)
   const login = useVigiaStore((state) => state.login)
+  const demoMode = useVigiaStore((state) => state.demoMode)
   const reabrirPopupAlertas = useVigiaStore((state) => state.reabrirPopupAlertas)
   const navigate = useNavigate()
 
@@ -21,31 +22,25 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  if (isAuthenticated) {
+  if (token) {
     return <Navigate to="/admin" replace />
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setLoading(true)
     setError(null)
-    // Pequeño delay artificial para que el estado "loading" del botón se
-    // alcance a percibir en la demo (login real es instantáneo, sin red).
-    window.setTimeout(() => {
-      const ok = login(email, password)
-      if (ok) {
-        // El pop-up-resumen de alertas (spec sección 8) debe reaparecer en
-        // cada login nuevo, aunque ya se haya descartado en una sesión
-        // anterior sin recargar la página (popupAlertasDescartado no
-        // persiste entre refrescos, pero sí sobrevive a un logout/login
-        // dentro de la misma sesión de la pestaña).
-        reabrirPopupAlertas()
-        navigate('/admin')
-      } else {
-        setError('Correo o contraseña incorrectos.')
-        setLoading(false)
-      }
-    }, 250)
+    try {
+      await login(email, password)
+      // El pop-up-resumen de alertas (spec sección 8) debe reaparecer en
+      // cada login nuevo, aunque ya se haya descartado en una sesión
+      // anterior sin recargar la página.
+      reabrirPopupAlertas()
+      navigate('/admin')
+    } catch (e) {
+      setError(mensajeError(e))
+      setLoading(false)
+    }
   }
 
   return (
@@ -60,9 +55,7 @@ export default function LoginPage() {
           className="pointer-events-none absolute -bottom-32 left-10 h-80 w-80 rounded-full bg-brand-500/10 blur-3xl"
           aria-hidden="true"
         />
-        <Link to="/" className="w-fit">
-          <VigiaWordmark tone="light" withTagline />
-        </Link>
+        <VigiaWordmark tone="light" withTagline />
         <div className="relative max-w-md">
           <p className="font-display text-2xl font-bold leading-snug text-white lg:text-3xl">
             Vigila cada certificación. Avisa antes de que venza. No deja entrar al taladro a quien no está apto.
@@ -76,23 +69,11 @@ export default function LoginPage() {
       <div className="flex flex-1 items-center justify-center bg-slate-50 p-6 sm:rounded-l-vigia-xl sm:p-10">
         <div className="w-full max-w-sm">
           <div className="mb-8 sm:hidden">
-            <Link to="/" className="w-fit">
-              <VigiaWordmark tone="dark" withTagline />
-            </Link>
+            <VigiaWordmark tone="dark" withTagline />
           </div>
 
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-600"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-              <path d="M15 5 8 12l7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Volver al inicio
-          </Link>
-
-          <h1 className="mt-4 font-display tracking-display-lg text-2xl font-bold text-ink-950">Ingresar al panel</h1>
-          <p className="mt-1 text-sm text-slate-500">Usa tus credenciales de administrador para continuar.</p>
+          <h1 className="font-display tracking-display-lg text-2xl font-bold text-ink-950">Ingresar al panel</h1>
+          <p className="mt-1 text-sm text-slate-500">Usa tu correo y contraseña para continuar.</p>
 
           <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4" noValidate>
             <Input
@@ -101,7 +82,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
-              placeholder="admin@vigia.co"
+              placeholder="nombre@empresa.com"
               required
             />
             <Input
@@ -125,10 +106,12 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-6 rounded-vigia-md border border-dashed border-brand-300 bg-brand-50 px-4 py-3 text-xs text-brand-800">
-            <p className="font-semibold">Credenciales de demo</p>
-            <p className="mt-0.5 font-mono">admin@vigia.co · Vigia2026</p>
-          </div>
+          {demoMode && (
+            <div className="mt-6 rounded-vigia-md border border-dashed border-brand-300 bg-brand-50 px-4 py-3 text-xs text-brand-800">
+              <p className="font-semibold">Credenciales de demo</p>
+              <p className="mt-0.5 font-mono">admin@vigia.co · Vigia2026</p>
+            </div>
+          )}
         </div>
       </div>
     </div>

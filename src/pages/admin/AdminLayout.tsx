@@ -3,6 +3,7 @@ import { es } from 'date-fns/locale'
 import { motion, useReducedMotion } from 'framer-motion'
 import { type ReactElement, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { api, mensajeError } from '../../api'
 import { AlertasPopup } from '../../components/domain/AlertasPopup'
 import { AdminHeader } from '../../components/layout/AdminHeader'
 import { DemoBar } from '../../components/layout/DemoBar'
@@ -11,6 +12,8 @@ import { PageContainer } from '../../components/layout/PageContainer'
 import { Button } from '../../components/ui/Button'
 import { cn } from '../../components/ui/cn'
 import { Modal } from '../../components/ui/Modal'
+import { useAccion } from '../../hooks/useAccion'
+import { ROL_LABEL, usePermisos } from '../../hooks/usePermisos'
 import { parseFechaISO, toISODateString } from '../../lib/dates'
 import { useVigiaStore } from '../../store/useVigiaStore'
 
@@ -19,6 +22,8 @@ interface NavItem {
   label: string
   end?: boolean
   icon: (props: { className?: string }) => ReactElement
+  /** Rol mínimo para ver la entrada (sin valor: cualquier rol). */
+  requiere?: 'gestor' | 'admin'
 }
 
 interface NavSection {
@@ -87,16 +92,37 @@ function IconRig({ className }: { className?: string }) {
   )
 }
 
+function IconChart({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path d="M4 20h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M7 16v-5M12 16V6M17 16v-8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconKey({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <circle cx="8" cy="15" r="4" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M11 12l8.5-8.5M16 7l2.5 2.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 const NAV_SECTIONS: NavSection[] = [
   {
     label: '',
-    items: [{ to: '/admin', label: 'Resumen', end: true, icon: IconHome }],
+    items: [
+      { to: '/admin', label: 'Resumen', end: true, icon: IconHome },
+      { to: '/', label: 'Dashboard', end: true, icon: IconChart },
+    ],
   },
   {
     label: 'Trabajadores',
     items: [
       { to: '/admin/trabajadores', label: 'Lista de trabajadores', end: true, icon: IconUsers },
-      { to: '/admin/trabajadores/nuevo', label: 'Registrar trabajador', icon: IconUserPlus },
+      { to: '/admin/trabajadores/nuevo', label: 'Registrar trabajador', icon: IconUserPlus, requiere: 'gestor' },
     ],
   },
   {
@@ -107,28 +133,42 @@ const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/parametrizacion/taladros', label: 'Taladros', icon: IconRig },
     ],
   },
+  {
+    label: 'Administración',
+    items: [{ to: '/admin/usuarios', label: 'Usuarios', icon: IconKey, requiere: 'admin' }],
+  },
 ]
-
-const ALL_ITEMS = NAV_SECTIONS.flatMap((section) => section.items)
 
 /**
  * Shell del panel admin (spec sección 10.2): header con marca + campana de
- * notificaciones, barra de demo siempre visible (sección 9), navegación a
- * Parametrización/Trabajadores y zona de contenido. Responsive: sidebar
- * vertical en desktop, nav de chips horizontal en mobile.
+ * notificaciones + usuario/rol, barra de demo (sección 9, solo si el servidor
+ * está en modo demo), navegación según el rol y zona de contenido.
+ * Responsive: sidebar vertical en desktop, nav de chips horizontal en mobile.
  */
 export default function AdminLayout() {
   const logout = useVigiaStore((state) => state.logout)
+  const usuario = useVigiaStore((state) => state.usuario)
+  const demoMode = useVigiaStore((state) => state.demoMode)
   const hoySimuladaISO = useVigiaStore((state) => state.hoySimulada)
   const moverFecha = useVigiaStore((state) => state.moverFecha)
   const setFechaSimulada = useVigiaStore((state) => state.setFechaSimulada)
   const volverAHoy = useVigiaStore((state) => state.volverAHoy)
   const restablecerDemo = useVigiaStore((state) => state.restablecerDemo)
   const navigate = useNavigate()
+  const { esAdmin, puedeGestionar } = usePermisos()
 
   const [confirmRestablecerOpen, setConfirmRestablecerOpen] = useState(false)
+  const restablecer = useAccion()
+  const [enviandoAlertas, setEnviandoAlertas] = useState(false)
+  const [mensajeAlertas, setMensajeAlertas] = useState<string | null>(null)
   const prefiereMovimientoReducido = useReducedMotion()
   const transicionPillNav = prefiereMovimientoReducido ? { duration: 0 } : { type: 'spring' as const, stiffness: 500, damping: 40 }
+
+  const secciones = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !item.requiere || (item.requiere === 'admin' ? esAdmin : puedeGestionar)),
+  })).filter((section) => section.items.length > 0)
+  const todosLosItems = secciones.flatMap((section) => section.items)
 
   function handleLogout() {
     logout()
@@ -145,24 +185,49 @@ export default function AdminLayout() {
     setFechaSimulada(parseFechaISO(fechaISODateOnly).toISOString())
   }
 
-  function handleRestablecerDemo() {
-    restablecerDemo()
-    setConfirmRestablecerOpen(false)
+  async function handleRestablecerDemo() {
+    if (await restablecer.ejecutar(restablecerDemo)) setConfirmRestablecerOpen(false)
+  }
+
+  async function handleEnviarAlertas() {
+    setEnviandoAlertas(true)
+    setMensajeAlertas(null)
+    try {
+      const resultado = await api<{ alertas: number; correos: number; push: number }>('/notificaciones/ejecutar', {
+        method: 'POST',
+        body: { fecha: toISODateString(hoySimuladaDate) },
+      })
+      setMensajeAlertas(`Alertas enviadas: ${resultado.alertas} alertas · ${resultado.correos} correos · ${resultado.push} push.`)
+    } catch (e) {
+      setMensajeAlertas(`No se pudieron enviar las alertas: ${mensajeError(e)}`)
+    } finally {
+      setEnviandoAlertas(false)
+    }
   }
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
-      <AdminHeader onLogout={handleLogout} notifSlot={<NotifBell />} />
-      <DemoBar
-        fechaSimuladaLabel={format(hoySimuladaDate, "dd MMM yyyy", { locale: es })}
-        fechaSimuladaISO={toISODateString(hoySimuladaDate)}
-        onCambiarFecha={handleCambiarFecha}
-        onAvanzar15Dias={() => moverFecha(15, 'dias')}
-        onAvanzar30Dias={() => moverFecha(30, 'dias')}
-        onAvanzar1Mes={() => moverFecha(1, 'meses')}
-        onVolverAHoy={volverAHoy}
-        onRestablecerDemo={() => setConfirmRestablecerOpen(true)}
+      <AdminHeader
+        userLabel={usuario?.nombre}
+        rolLabel={usuario ? ROL_LABEL[usuario.rol] : undefined}
+        onLogout={handleLogout}
+        notifSlot={<NotifBell />}
       />
+      {demoMode && (
+        <DemoBar
+          fechaSimuladaLabel={format(hoySimuladaDate, "dd MMM yyyy", { locale: es })}
+          fechaSimuladaISO={toISODateString(hoySimuladaDate)}
+          onCambiarFecha={handleCambiarFecha}
+          onAvanzar15Dias={() => moverFecha(15, 'dias')}
+          onAvanzar30Dias={() => moverFecha(30, 'dias')}
+          onAvanzar1Mes={() => moverFecha(1, 'meses')}
+          onVolverAHoy={volverAHoy}
+          onRestablecerDemo={esAdmin ? () => setConfirmRestablecerOpen(true) : undefined}
+          onEnviarAlertas={esAdmin ? handleEnviarAlertas : undefined}
+          enviandoAlertas={enviandoAlertas}
+          mensajeAlertas={mensajeAlertas}
+        />
+      )}
 
       <AlertasPopup />
 
@@ -177,19 +242,20 @@ export default function AdminLayout() {
             <Button variant="ghost" onClick={() => setConfirmRestablecerOpen(false)}>
               Cancelar
             </Button>
-            <Button variant="danger" onClick={handleRestablecerDemo}>
+            <Button variant="danger" loading={restablecer.cargando} onClick={handleRestablecerDemo}>
               Sí, restablecer
             </Button>
           </>
         }
       >
-        <p className="text-sm text-slate-600">Esta acción no se puede deshacer. La sesión de administrador se mantiene activa.</p>
+        <p className="text-sm text-slate-600">Esta acción no se puede deshacer. La sesión se mantiene activa.</p>
+        {restablecer.error && <p className="mt-3 text-sm font-medium text-estado-vencido">{restablecer.error}</p>}
       </Modal>
 
       {/* Nav mobile: chips horizontales con scroll */}
       <nav aria-label="Navegación admin" className="border-b border-slate-200 bg-white md:hidden">
         <div className="flex gap-2 overflow-x-auto px-4 py-2.5">
-          {ALL_ITEMS.map((item) => (
+          {todosLosItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -225,7 +291,7 @@ export default function AdminLayout() {
         {/* Sidebar desktop */}
         <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white md:block">
           <nav aria-label="Navegación admin" className="flex flex-col gap-5 p-4">
-            {NAV_SECTIONS.map((section) => (
+            {secciones.map((section) => (
               <div key={section.label || 'root'}>
                 {section.label && (
                   <p className="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wide text-slate-400">

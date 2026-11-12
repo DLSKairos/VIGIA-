@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { useNotificaciones } from '../../hooks/useNotificaciones'
 import { useTrabajadoresConEstado } from '../../hooks/useTrabajadoresConEstado'
 import { calcularMetricasAgregadas, calcularMetricasTrabajador } from '../../lib/metrics'
+import { useVigiaStore } from '../../store/useVigiaStore'
 
 function IconUsers({ className }: { className?: string }) {
   return (
@@ -60,6 +61,7 @@ function formatearDetalle(estado: 'por_vencer' | 'critico' | 'vencido', dias?: n
 export default function AdminResumenPage() {
   const items = useTrabajadoresConEstado()
   const notificaciones = useNotificaciones()
+  const fechaLabel = useVigiaStore((state) => state.demoMode) ? 'la fecha simulada' : 'la fecha de hoy'
   const metricas = calcularMetricasAgregadas(items)
 
   const noAptos = items.filter(({ trabajador, certsConEstado }) => calcularMetricasTrabajador(trabajador, certsConEstado).noApto)
@@ -68,7 +70,7 @@ export default function AdminResumenPage() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="font-display tracking-display-lg text-2xl font-bold text-ink-950">Resumen</h1>
-        <p className="mt-1 text-sm text-slate-500">Estado general de certificaciones a la fecha simulada.</p>
+        <p className="mt-1 text-sm text-slate-500">Estado general de certificaciones a {fechaLabel}.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -104,7 +106,7 @@ export default function AdminResumenPage() {
         </CardHeader>
         <CardContent className="p-0">
           {notificaciones.length === 0 ? (
-            <EmptyState title="Sin alertas pendientes" description="Todas las certificaciones están al día a la fecha simulada." />
+            <EmptyState title="Sin alertas pendientes" description={`Todas las certificaciones están al día a ${fechaLabel}.`} />
           ) : (
             <ul className="divide-y divide-slate-100">
               {notificaciones.map((alerta) => (

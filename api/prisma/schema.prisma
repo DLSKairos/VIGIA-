@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rol {
+  admin
+  gestor
+  consulta
+}
+
+enum TipoCertificacion {
+  ingreso
+  permanencia
+}
+
+enum TipoTrabajador {
+  operativo
+  administrativo
+}
+
+model Usuario {
+  id            String            @id @default(cuid())
+  email         String            @unique
+  nombre        String
+  passwordHash  String
+  rol           Rol
+  activo        Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  suscripciones PushSuscripcion[]
+}
+
+model Certificacion {
+  id            String            @id @default(cuid())
+  nombre        String
+  tipo          TipoCertificacion
+  vigenciaMeses Int
+  cargos        Cargo[]
+  registros     CertTrabajador[]
+}
+
+model Cargo {
+  id              String          @id @default(cuid())
+  nombre          String
+  certificaciones Certificacion[]
+  trabajadores    Trabajador[]
+}
+
+model Taladro {
+  id           String       @id @default(cuid())
+  nombre       String
+  trabajadores Trabajador[]
+}
+
+model Trabajador {
+  id              String           @id @default(cuid())
+  nombre          String
+  documento       String           @unique
+  tipo            TipoTrabajador
+  cargoId         String?
+  cargo           Cargo?           @relation(fields: [cargoId], references: [id])
+  taladroId       String?
+  taladro         Taladro?         @relation(fields: [taladroId], references: [id])
+  certificaciones CertTrabajador[]
+}
+
+model CertTrabajador {
+  id                     String        @id @default(cuid())
+  trabajadorId           String
+  trabajador             Trabajador    @relation(fields: [trabajadorId], references: [id], onDelete: Cascade)
+  certId                 String
+  cert                   Certificacion @relation(fields: [certId], references: [id])
+  fechaInicioVigencia    DateTime      @db.Date
+  archivoNombre          String?
+  archivoUrl             String?
+  archivoPublicId        String?
+  // Último estado (por_vencer | critico | vencido) ya avisado por el job de alertas
+  ultimoEstadoNotificado String?
+
+  @@unique([trabajadorId, certId])
+}
+
+model PushSuscripcion {
+  id        String  @id @default(cuid())
+  usuarioId String
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  endpoint  String  @unique
+  p256dh    String
+  auth      String
+}

@@ -1,11 +1,13 @@
 import { addDays, addMonths } from 'date-fns'
 import type { StateCreator } from 'zustand'
-import { buildInitialState } from '../../data/seed'
+import { api } from '../../api'
 import type { VigiaStore } from '../useVigiaStore'
 
 /**
  * Barra de demo (spec sección 9): controla la "fecha de hoy simulada" que
  * usan TODOS los cálculos de vigencia/estado/notificaciones (sección 6).
+ * Solo aplica si el servidor está en modo demo (`demoMode`); si no, "hoy" es
+ * siempre la fecha real (ver `useHoySimulada`).
  */
 export interface DemoSlice {
   /** ISO datetime completo (`new Date().toISOString()`), NO 'yyyy-MM-dd'.
@@ -21,11 +23,11 @@ export interface DemoSlice {
   /** Vuelve la fecha simulada a la fecha real del sistema (accesos rápidos: "Volver a hoy"). */
   volverAHoy: () => void
   /**
-   * Re-siembra catálogo + trabajadores desde `buildInitialState` y resetea
-   * `hoySimulada` a la fecha real del sistema. NO cierra sesión de admin
-   * (no toca `isAuthenticated`): quien presenta la demo se queda logueado.
+   * `POST /api/demo/restablecer` (solo admin): el servidor vuelve a sembrar
+   * los datos de ejemplo. Además devuelve la fecha simulada a hoy y recarga
+   * los datos. Lanza si la API falla.
    */
-  restablecerDemo: () => void
+  restablecerDemo: () => Promise<void>
 }
 
 export const createDemoSlice: StateCreator<VigiaStore, [], [], DemoSlice> = (set, get) => ({
@@ -41,15 +43,9 @@ export const createDemoSlice: StateCreator<VigiaStore, [], [], DemoSlice> = (set
 
   volverAHoy: () => set({ hoySimulada: new Date().toISOString() }),
 
-  restablecerDemo: () => {
-    const hoy = new Date()
-    const inicial = buildInitialState(hoy)
-    set({
-      cargos: inicial.cargos,
-      certificaciones: inicial.certificaciones,
-      taladros: inicial.taladros,
-      trabajadores: inicial.trabajadores,
-      hoySimulada: hoy.toISOString(),
-    })
+  restablecerDemo: async () => {
+    await api('/demo/restablecer', { method: 'POST' })
+    set({ hoySimulada: new Date().toISOString() })
+    await get().cargarDatos()
   },
 })

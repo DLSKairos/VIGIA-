@@ -5,6 +5,8 @@ import { EmptyState } from '../../../components/ui/EmptyState'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
 import { TBody, TD, TH, THead, TR, Table, TableContainer } from '../../../components/ui/Table'
+import { useAccion } from '../../../hooks/useAccion'
+import { usePermisos } from '../../../hooks/usePermisos'
 import type { Cargo } from '../../../types/domain'
 import { useVigiaStore } from '../../../store/useVigiaStore'
 
@@ -24,7 +26,8 @@ function IconPlus({ className }: { className?: string }) {
 }
 
 /** Parametrización > Cargos (spec sección 10.2): ver/crear/editar, asignar
- * certificaciones requeridas (selección múltiple). CRUD simple sobre `catalogSlice`. */
+ * certificaciones requeridas (selección múltiple). CRUD simple sobre
+ * `catalogSlice`; solo el rol admin ve las acciones (el resto, solo lectura). */
 export default function CargosPage() {
   const cargos = useVigiaStore((state) => state.cargos)
   const certificaciones = useVigiaStore((state) => state.certificaciones)
@@ -36,21 +39,28 @@ export default function CargosPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(FORM_VACIO)
-  const [error, setError] = useState<string | null>(null)
+  const guardar = useAccion()
+  const borrar = useAccion()
   const [borrarObjetivo, setBorrarObjetivo] = useState<Cargo | null>(null)
+  const { esAdmin } = usePermisos()
 
   function abrirNuevo() {
     setEditingId(null)
     setForm(FORM_VACIO)
-    setError(null)
+    guardar.setError(null)
     setModalOpen(true)
   }
 
   function abrirEditar(cargo: Cargo) {
     setEditingId(cargo.id)
     setForm({ nombre: cargo.nombre, certificacionesRequeridas: cargo.certificacionesRequeridas })
-    setError(null)
+    guardar.setError(null)
     setModalOpen(true)
+  }
+
+  function abrirBorrar(cargo: Cargo) {
+    borrar.setError(null)
+    setBorrarObjetivo(cargo)
   }
 
   function toggleCert(certId: string) {
@@ -62,30 +72,27 @@ export default function CargosPage() {
     }))
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const nombre = form.nombre.trim()
     if (!nombre) {
-      setError('El nombre es obligatorio.')
+      guardar.setError('El nombre es obligatorio.')
       return
     }
 
-    if (editingId) {
-      actualizarCargo(editingId, { nombre, certificacionesRequeridas: form.certificacionesRequeridas })
-    } else {
-      agregarCargo({ id: crypto.randomUUID(), nombre, certificacionesRequeridas: form.certificacionesRequeridas })
-    }
-    setModalOpen(false)
+    const datos = { nombre, certificacionesRequeridas: form.certificacionesRequeridas }
+    const ok = await guardar.ejecutar(() => (editingId ? actualizarCargo(editingId, datos) : agregarCargo(datos)))
+    if (ok) setModalOpen(false)
   }
 
   function trabajadoresConEsteCargo(cargoId: string) {
     return trabajadores.filter((t) => t.cargoId === cargoId)
   }
 
-  function confirmarBorrado() {
+  async function confirmarBorrado() {
     if (!borrarObjetivo) return
-    eliminarCargo(borrarObjetivo.id)
-    setBorrarObjetivo(null)
+    const { id } = borrarObjetivo
+    if (await borrar.ejecutar(() => eliminarCargo(id))) setBorrarObjetivo(null)
   }
 
   return (
@@ -95,9 +102,11 @@ export default function CargosPage() {
           <h1 className="font-display tracking-display-lg text-2xl font-bold text-ink-950">Cargos</h1>
           <p className="mt-1 text-sm text-slate-500">Ver, crear y editar cargos operativos y sus certificaciones requeridas.</p>
         </div>
-        <Button iconLeft={<IconPlus className="h-4 w-4" />} onClick={abrirNuevo}>
-          Nuevo cargo
-        </Button>
+        {esAdmin && (
+          <Button iconLeft={<IconPlus className="h-4 w-4" />} onClick={abrirNuevo}>
+            Nuevo cargo
+          </Button>
+        )}
       </div>
 
       {cargos.length === 0 ? (
@@ -110,7 +119,7 @@ export default function CargosPage() {
                 <TH>Cargo</TH>
                 <TH>Certificaciones requeridas</TH>
                 <TH>Trabajadores</TH>
-                <TH className="text-right">Acciones</TH>
+                {esAdmin && <TH className="text-right">Acciones</TH>}
               </TR>
             </THead>
             <TBody>
@@ -135,16 +144,18 @@ export default function CargosPage() {
                     </div>
                   </TD>
                   <TD className="font-mono">{trabajadoresConEsteCargo(cargo.id).length}</TD>
-                  <TD>
-                    <div className="flex justify-end gap-2">
-                      <Button variant="ghost" size="sm" onClick={() => abrirEditar(cargo)}>
-                        Editar
-                      </Button>
-                      <Button variant="ghost" size="sm" className="text-estado-vencido hover:bg-estado-vencido-soft-bg" onClick={() => setBorrarObjetivo(cargo)}>
-                        Eliminar
-                      </Button>
-                    </div>
-                  </TD>
+                  {esAdmin && (
+                    <TD>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => abrirEditar(cargo)}>
+                          Editar
+                        </Button>
+                        <Button variant="ghost" size="sm" className="text-estado-vencido hover:bg-estado-vencido-soft-bg" onClick={() => abrirBorrar(cargo)}>
+                          Eliminar
+                        </Button>
+                      </div>
+                    </TD>
+                  )}
                 </TR>
               ))}
             </TBody>
@@ -162,7 +173,7 @@ export default function CargosPage() {
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
               Cancelar
             </Button>
-            <Button type="submit" form="form-cargo">
+            <Button type="submit" form="form-cargo" loading={guardar.cargando}>
               Guardar
             </Button>
           </>
@@ -201,7 +212,7 @@ export default function CargosPage() {
             )}
           </div>
 
-          {error && <p className="text-sm font-medium text-estado-vencido">{error}</p>}
+          {guardar.error && <p className="text-sm font-medium text-estado-vencido">{guardar.error}</p>}
         </form>
       </Modal>
 
@@ -212,7 +223,7 @@ export default function CargosPage() {
         size="sm"
         description={
           borrarObjetivo && trabajadoresConEsteCargo(borrarObjetivo.id).length > 0
-            ? `${trabajadoresConEsteCargo(borrarObjetivo.id).length} trabajador(es) tienen este cargo asignado y quedarán sin certificaciones requeridas.`
+            ? `${trabajadoresConEsteCargo(borrarObjetivo.id).length} trabajador(es) tienen este cargo asignado: no se puede eliminar mientras esté en uso.`
             : undefined
         }
         footer={
@@ -220,7 +231,7 @@ export default function CargosPage() {
             <Button variant="ghost" onClick={() => setBorrarObjetivo(null)}>
               Cancelar
             </Button>
-            <Button variant="danger" onClick={confirmarBorrado}>
+            <Button variant="danger" loading={borrar.cargando} onClick={confirmarBorrado}>
               Eliminar
             </Button>
           </>
@@ -229,6 +240,7 @@ export default function CargosPage() {
         <p className="text-sm text-slate-600">
           Se eliminará <strong>{borrarObjetivo?.nombre}</strong> del catálogo. Esta acción no se puede deshacer.
         </p>
+        {borrar.error && <p className="mt-3 text-sm font-medium text-estado-vencido">{borrar.error}</p>}
       </Modal>
     </div>
   )
