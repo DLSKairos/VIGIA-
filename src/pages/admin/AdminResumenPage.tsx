@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { useNotificaciones } from '../../hooks/useNotificaciones'
 import { useTrabajadoresConEstado } from '../../hooks/useTrabajadoresConEstado'
 import { calcularMetricasAgregadas, calcularMetricasTrabajador } from '../../lib/metrics'
+import { textoDias } from '../../lib/dates'
 import { useVigiaStore } from '../../store/useVigiaStore'
 
 function IconUsers({ className }: { className?: string }) {
@@ -46,11 +47,6 @@ function IconGauge({ className }: { className?: string }) {
       <circle cx="12" cy="15" r="1.2" fill="currentColor" stroke="none" />
     </svg>
   )
-}
-
-function formatearDetalle(estado: 'por_vencer' | 'critico' | 'vencido', dias?: number): string | undefined {
-  if (dias === undefined) return undefined
-  return estado === 'vencido' ? `hace ${Math.abs(dias)} días` : `${dias} días`
 }
 
 /**
@@ -119,7 +115,7 @@ export default function AdminResumenPage() {
                       <p className="text-sm font-semibold text-ink-900">{alerta.trabajadorNombre}</p>
                       <p className="text-sm text-slate-500">{alerta.certNombre}</p>
                     </div>
-                    <EstadoBadge estado={alerta.estado} detalle={formatearDetalle(alerta.estado, alerta.diasRestantes)} />
+                    <EstadoBadge estado={alerta.estado} detalle={alerta.diasRestantes === undefined ? undefined : textoDias(alerta.diasRestantes)} />
                   </Link>
                 </li>
               ))}

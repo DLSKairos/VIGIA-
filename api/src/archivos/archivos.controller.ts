@@ -1,6 +1,6 @@
 import { Controller, Get, Header, Param, Post, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Publico, Roles } from '../auth/decoradores.js';
+import { Roles } from '../auth/decoradores.js';
 import { ArchivosService, MAX_BYTES } from './archivos.service.js';
 
 @Controller('archivos')
@@ -15,11 +15,12 @@ export class ArchivosController {
     return this.archivos.subir(archivo);
   }
 
-  @Publico()
+  // Exige sesión (cualquier rol): los certificados llevan datos personales
   @Get(':nombre')
   @Header('X-Content-Type-Options', 'nosniff')
-  descargar(@Param('nombre') nombre: string) {
-    const { flujo, tipo } = this.archivos.leerLocal(nombre);
-    return new StreamableFile(flujo, { type: tipo, disposition: 'inline' });
+  @Header('Cache-Control', 'private, no-store')
+  async descargar(@Param('nombre') nombre: string) {
+    const { contenido, tipo } = await this.archivos.leer(nombre);
+    return new StreamableFile(contenido, { type: tipo, disposition: 'inline' });
   }
 }

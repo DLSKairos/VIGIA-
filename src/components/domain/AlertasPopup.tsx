@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { type Alerta, useNotificaciones } from '../../hooks/useNotificaciones'
+import { textoDias } from '../../lib/dates'
 import { useVigiaStore } from '../../store/useVigiaStore'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
@@ -9,7 +10,7 @@ const MAX_VISIBLES = 12
 
 function formatearDetalle(alerta: Alerta): string | undefined {
   if (alerta.diasRestantes === undefined) return undefined
-  return alerta.estado === 'vencido' ? `hace ${Math.abs(alerta.diasRestantes)} días` : `${alerta.diasRestantes} días`
+  return textoDias(alerta.diasRestantes)
 }
 
 /**

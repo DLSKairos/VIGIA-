@@ -20,9 +20,9 @@ export class ArchivoDto {
   @IsNotEmpty({ message: 'El nombre del archivo es obligatorio' })
   nombre: string;
 
-  // Solo lo que devuelve POST /api/archivos: ruta local o URL https de Cloudinary
+  // Solo lo que devuelve POST /api/archivos
   @IsOptional()
-  @Matches(/^(\/api\/archivos\/|https:\/\/)\S+$/, { message: 'La URL del archivo no es válida' })
+  @Matches(/^\/api\/archivos\/[a-f0-9]{32}\.(pdf|jpg|png|webp)$/, { message: 'La URL del archivo no es válida' })
   url?: string;
 
   @IsOptional()

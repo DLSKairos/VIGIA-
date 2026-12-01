@@ -1,15 +1,15 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { v2 as cloudinary } from 'cloudinary';
 import { randomBytes } from 'node:crypto';
-import { createReadStream, existsSync } from 'node:fs';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 
 const DIRECTORIO = resolve('uploads');
-// Nombre local: 32 hex aleatorios + extensión. También protege contra rutas tipo "../".
-const NOMBRE_LOCAL = /^[a-f0-9]{32}\.(pdf|jpg|png|webp)$/;
+// Nombre del archivo: 32 hex aleatorios + extensión. También protege contra rutas tipo "../".
+export const NOMBRE_ARCHIVO = /^[a-f0-9]{32}\.(pdf|jpg|png|webp)$/;
 const MIME: Record<string, string> = {
   '.pdf': 'application/pdf',
   '.jpg': 'image/jpeg',
@@ -53,28 +53,49 @@ export class ArchivosService {
     // multer entrega el nombre original en latin1; así se conservan tildes y eñes
     const nombre = Buffer.from(archivo.originalname, 'latin1').toString('utf8');
 
+    const id = randomBytes(16).toString('hex');
+    const local = id + extension;
+    // En ambos almacenamientos la URL pasa por la API, que exige sesión
+    const url = `/api/archivos/${local}`;
+
     if (this.usaCloudinary) {
-      const subido = await new Promise<{ secure_url: string; public_id: string }>((ok, falla) => {
+      // 'authenticated': Cloudinary solo lo entrega con una URL firmada, que nunca sale del servidor
+      await new Promise<void>((ok, falla) => {
         cloudinary.uploader
-          .upload_stream({ folder: 'vigia', resource_type: 'auto' }, (error, resultado) =>
-            resultado ? ok(resultado) : falla(error),
+          .upload_stream({ public_id: `vigia/${id}`, resource_type: 'image', type: 'authenticated' }, (error, resultado) =>
+            resultado ? ok() : falla(error),
           )
           .end(archivo.buffer);
       });
-      return { nombre, url: subido.secure_url, publicId: subido.public_id };
+      return { nombre, url, publicId: `vigia/${id}` };
     }
 
-    const local = randomBytes(16).toString('hex') + extension;
     await mkdir(DIRECTORIO, { recursive: true });
     await writeFile(join(DIRECTORIO, local), archivo.buffer);
-    return { nombre, url: `/api/archivos/${local}`, publicId: `local:${local}` };
+    return { nombre, url, publicId: `local:${local}` };
   }
 
-  /** Archivo guardado en disco local, listo para enviarse. */
-  leerLocal(nombre: string) {
+  /** Contenido de un certificado, desde el disco local o desde Cloudinary. */
+  async leer(nombre: string) {
+    const noEncontrado = () => new NotFoundException('Archivo no encontrado');
+    if (!NOMBRE_ARCHIVO.test(nombre)) throw noEncontrado();
+    const extension = extname(nombre);
+    const tipo = MIME[extension];
+
     const ruta = join(DIRECTORIO, nombre);
-    if (!NOMBRE_LOCAL.test(nombre) || !existsSync(ruta)) throw new NotFoundException('Archivo no encontrado');
-    return { flujo: createReadStream(ruta), tipo: MIME[extname(nombre)] };
+    if (existsSync(ruta)) return { contenido: await readFile(ruta), tipo };
+    if (!this.usaCloudinary) throw noEncontrado();
+
+    const firmada = cloudinary.url(`vigia/${nombre.slice(0, -extension.length)}`, {
+      resource_type: 'image',
+      type: 'authenticated',
+      sign_url: true,
+      secure: true,
+      format: extension.slice(1),
+    });
+    const respuesta = await fetch(firmada);
+    if (!respuesta.ok) throw noEncontrado();
+    return { contenido: Buffer.from(await respuesta.arrayBuffer()), tipo };
   }
 
   /** Borra un archivo del almacenamiento. Best-effort: nunca lanza error. */
@@ -83,9 +104,11 @@ export class ArchivosService {
     try {
       if (publicId.startsWith('local:')) {
         const nombre = publicId.slice('local:'.length);
-        if (NOMBRE_LOCAL.test(nombre)) await unlink(join(DIRECTORIO, nombre));
+        if (NOMBRE_ARCHIVO.test(nombre)) await unlink(join(DIRECTORIO, nombre));
       } else if (this.usaCloudinary && publicId.startsWith('vigia/')) {
-        await cloudinary.uploader.destroy(publicId);
+        const { result } = await cloudinary.uploader.destroy(publicId, { type: 'authenticated', invalidate: true });
+        // Los subidos antes de que fueran privados son de tipo 'upload'
+        if (result !== 'ok') await cloudinary.uploader.destroy(publicId, { invalidate: true });
       }
     } catch (error) {
       this.logger.warn(`No se pudo borrar el archivo ${publicId}: ${error}`);

@@ -45,3 +45,11 @@ export function calcularFechaVencimiento(fechaInicioVigencia: Date, vigenciaMese
 export function calcularDiasRestantes(fechaVencimiento: Date, hoySimulada: Date): number {
   return differenceInCalendarDays(startOfDay(fechaVencimiento), startOfDay(hoySimulada))
 }
+
+/** Días restantes en palabras: "10 días", "1 día", "hoy" (0) o "hace 1 día" (negativo). */
+export function textoDias(dias: number): string {
+  if (dias === 0) return 'hoy'
+  const cantidad = Math.abs(dias)
+  const texto = `${cantidad} ${cantidad === 1 ? 'día' : 'días'}`
+  return dias < 0 ? `hace ${texto}` : texto
+}

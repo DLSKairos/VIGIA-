@@ -3,6 +3,7 @@ import {
   calcularDiasRestantes,
   calcularFechaVencimiento,
   parseFechaISO,
+  textoDias,
   toISODateString,
 } from '../dates'
 
@@ -78,5 +79,15 @@ describe('parseFechaISO / toISODateString', () => {
     const fechaVencimiento = parseFechaISO('2026-08-07')
     const hoySimulada = new Date(2026, 7, 7, 15, 30) // mismo día, hora arbitraria
     expect(calcularDiasRestantes(fechaVencimiento, hoySimulada)).toBe(0)
+  })
+})
+
+describe('textoDias', () => {
+  it('distingue singular, plural, hoy y vencidos', () => {
+    expect(textoDias(10)).toBe('10 días')
+    expect(textoDias(1)).toBe('1 día')
+    expect(textoDias(0)).toBe('hoy')
+    expect(textoDias(-1)).toBe('hace 1 día')
+    expect(textoDias(-20)).toBe('hace 20 días')
   })
 })

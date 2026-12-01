@@ -62,3 +62,19 @@ export async function api<T = unknown>(path: string, { method = 'GET', body }: A
 export function mensajeError(error: unknown): string {
   return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'
 }
+
+/** Descarga un certificado (`/api/archivos/...`) con la sesión: un enlace normal no envía el token. */
+export async function descargarArchivo(url: string): Promise<Blob> {
+  const token = obtenerToken()
+  let respuesta: Response
+  try {
+    respuesta = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  } catch {
+    throw new ApiError(0, 'No se pudo conectar con el servidor.')
+  }
+  if (!respuesta.ok) {
+    if (respuesta.status === 401) alPerderSesion()
+    throw new ApiError(respuesta.status, 'No se pudo abrir el certificado.')
+  }
+  return respuesta.blob()
+}

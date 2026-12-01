@@ -12,6 +12,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Select } from '../components/ui/Select'
 import { useTrabajadorConEstado } from '../hooks/useTrabajadorConEstado'
 import { useTrabajadoresConEstado } from '../hooks/useTrabajadoresConEstado'
+import { textoDias } from '../lib/dates'
 import { calcularMetricasAgregadas } from '../lib/metrics'
 import { useVigiaStore } from '../store/useVigiaStore'
 
@@ -363,11 +364,7 @@ function WorkerDrillDown({ trabajadorId }: { trabajadorId: string }) {
                     <EstadoBadge
                       estado={cert.estado}
                       detalle={
-                        cert.diasRestantes === undefined
-                          ? undefined
-                          : cert.estado === 'vencido'
-                            ? `hace ${Math.abs(cert.diasRestantes)} días`
-                            : `${cert.diasRestantes} días`
+                        cert.diasRestantes === undefined ? undefined : textoDias(cert.diasRestantes)
                       }
                       variant="soft"
                       size="sm"

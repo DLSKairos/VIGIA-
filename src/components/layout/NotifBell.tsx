@@ -87,7 +87,7 @@ export function NotifBell() {
           <motion.div
             role="dialog"
             aria-label="Notificaciones"
-            className="absolute right-0 top-full z-40 mt-2 w-[22rem] max-w-[92vw] overflow-hidden rounded-vigia-md border border-slate-200 bg-white text-left shadow-vigia-lifted"
+            className="fixed inset-x-2 top-16 z-40 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[22rem] rounded-vigia-md border border-slate-200 bg-white text-left shadow-vigia-lifted"
             style={{ transformOrigin: 'top right' }}
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
             animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}

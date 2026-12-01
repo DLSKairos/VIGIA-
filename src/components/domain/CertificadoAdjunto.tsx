@@ -1,5 +1,5 @@
 import { type ChangeEvent, useId, useRef, useState } from 'react'
-import { api, mensajeError } from '../../api'
+import { api, descargarArchivo, mensajeError } from '../../api'
 import type { Archivo } from '../../types/domain'
 import { Button } from '../ui/Button'
 import { cn } from '../ui/cn'
@@ -142,18 +142,49 @@ export function CertificadoAdjunto({ label = 'Certificado', value, onChange, hel
   )
 }
 
-/** Nombre de un certificado: enlace para verlo/descargarlo (nueva pestaña)
- * si el archivo tiene `url`; texto plano si no. */
+/** Nombre de un certificado: abre el archivo en una pestaña nueva (con la
+ * sesión) si tiene `url`; texto plano si no. */
 export function ArchivoNombre({ archivo, className }: { archivo: Archivo; className?: string }) {
-  if (!archivo.url) return <span className={cn('text-ink-800', className)}>{archivo.nombre}</span>
+  const [error, setError] = useState<string | null>(null)
+  const { url, nombre } = archivo
+  if (!url) return <span className={cn('text-ink-800', className)}>{nombre}</span>
+
+  const clases = cn('cursor-pointer text-left font-medium text-brand-700 hover:underline', className)
+
+  // Archivos antiguos con URL externa (Cloudinary público): enlace directo.
+  if (!url.startsWith('/api/')) {
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer" className={clases}>
+        {nombre}
+      </a>
+    )
+  }
+
+  async function abrir(ruta: string) {
+    setError(null)
+    // La pestaña se abre antes de descargar: después del `await` el navegador la bloquearía.
+    const pestana = window.open('', '_blank')
+    if (pestana) pestana.opener = null
+    try {
+      const local = URL.createObjectURL(await descargarArchivo(ruta))
+      if (pestana) {
+        pestana.location.href = local
+      } else {
+        const enlace = document.createElement('a')
+        enlace.href = local
+        enlace.download = nombre
+        enlace.click()
+      }
+      window.setTimeout(() => URL.revokeObjectURL(local), 60_000)
+    } catch (e) {
+      pestana?.close()
+      setError(mensajeError(e))
+    }
+  }
+
   return (
-    <a
-      href={archivo.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={cn('font-medium text-brand-700 hover:underline', className)}
-    >
-      {archivo.nombre}
-    </a>
+    <button type="button" onClick={() => abrir(url)} className={clases}>
+      {error ?? nombre}
+    </button>
   )
 }

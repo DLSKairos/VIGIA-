@@ -16,7 +16,7 @@ import { useAccion } from '../../../hooks/useAccion'
 import { useHoySimulada } from '../../../hooks/useHoySimulada'
 import { usePermisos } from '../../../hooks/usePermisos'
 import { useTrabajadorConEstado } from '../../../hooks/useTrabajadorConEstado'
-import { toISODateString } from '../../../lib/dates'
+import { textoDias, toISODateString } from '../../../lib/dates'
 import { useVigiaStore } from '../../../store/useVigiaStore'
 import type { Archivo, CertificacionConEstado, TipoTrabajador, Trabajador } from '../../../types/domain'
 
@@ -30,7 +30,7 @@ function IconArrowLeft({ className }: { className?: string }) {
 
 function formatearDetalle(cert: CertificacionConEstado): string | undefined {
   if (cert.diasRestantes === undefined) return undefined
-  return cert.estado === 'vencido' ? `hace ${Math.abs(cert.diasRestantes)} días` : `${cert.diasRestantes} días`
+  return textoDias(cert.diasRestantes)
 }
 
 /** Detalle de trabajador (spec sección 10.2): certificaciones con estado y

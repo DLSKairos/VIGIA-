@@ -41,9 +41,9 @@ export function InstallGate({ children }: { children: ReactNode }) {
 function AndroidInstall({ canPrompt, onInstall }: { canPrompt: boolean; onInstall: () => void }) {
   return (
     <>
-      <h1 className="font-display tracking-display-md text-xl font-bold text-white">Instalá la app VIGÍA</h1>
+      <h1 className="font-display tracking-display-md text-xl font-bold text-white">Instala la app VIGÍA</h1>
       <p className="mt-2 text-sm text-ink-200">
-        Para usar VIGÍA desde tu celular, instalá la app en tu pantalla de inicio.
+        Para usar VIGÍA desde tu celular, instala la app en tu pantalla de inicio.
       </p>
       {canPrompt ? (
         <Button variant="primary" size="lg" fullWidth className="mt-6" onClick={onInstall}>
@@ -51,13 +51,13 @@ function AndroidInstall({ canPrompt, onInstall }: { canPrompt: boolean; onInstal
         </Button>
       ) : (
         <div className="mt-6 rounded-vigia-sm border border-ink-600 bg-ink-800 p-4 text-left text-sm text-ink-100">
-          <p className="font-semibold text-white">Instalá manualmente:</p>
+          <p className="font-semibold text-white">Instala manualmente:</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-4">
             <li>
-              Tocá el menú <span className="font-mono">⋮</span> de tu navegador.
+              Toca el menú <span className="font-mono">⋮</span> de tu navegador.
             </li>
-            <li>Elegí "Instalar app" o "Agregar a pantalla de inicio".</li>
-            <li>Confirmá tocando "Instalar".</li>
+            <li>Elige "Instalar app" o "Agregar a pantalla de inicio".</li>
+            <li>Confirma tocando "Instalar".</li>
           </ol>
         </div>
       )}
@@ -68,28 +68,28 @@ function AndroidInstall({ canPrompt, onInstall }: { canPrompt: boolean; onInstal
 function IosInstall() {
   return (
     <>
-      <h1 className="font-display tracking-display-md text-xl font-bold text-white">Agregá VIGÍA a tu inicio</h1>
+      <h1 className="font-display tracking-display-md text-xl font-bold text-white">Agrega VIGÍA a tu inicio</h1>
       <p className="mt-2 text-sm text-ink-200">
-        Safari no permite instalar apps directamente. Seguí estos pasos:
+        Safari no permite instalar apps directamente. Sigue estos pasos:
       </p>
       <ol className="mt-6 space-y-3 text-left text-sm text-ink-100">
         <li className="flex items-start gap-3">
           <StepNumber>1</StepNumber>
           <span>
-            Tocá el ícono <strong className="text-white">Compartir</strong>{' '}
+            Toca el ícono <strong className="text-white">Compartir</strong>{' '}
             <ShareIcon className="inline h-4 w-4 align-text-bottom" /> en la barra inferior de Safari.
           </span>
         </li>
         <li className="flex items-start gap-3">
           <StepNumber>2</StepNumber>
           <span>
-            Deslizá hacia abajo y elegí <strong className="text-white">"Agregar a inicio"</strong>.
+            Desliza hacia abajo y elige <strong className="text-white">"Agregar a inicio"</strong>.
           </span>
         </li>
         <li className="flex items-start gap-3">
           <StepNumber>3</StepNumber>
           <span>
-            Tocá <strong className="text-white">"Agregar"</strong> arriba a la derecha.
+            Toca <strong className="text-white">"Agregar"</strong> arriba a la derecha.
           </span>
         </li>
       </ol>

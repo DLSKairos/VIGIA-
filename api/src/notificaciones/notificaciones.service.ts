@@ -131,7 +131,7 @@ export class NotificacionesService {
       </div>`;
       const texto =
         alertas
-          .map((a) => `- ${a.trabajador} · ${a.certificacion} · ${ETIQUETA[a.estado]} · ${a.diasRestantes} días`)
+          .map((a) => `- ${a.trabajador} · ${a.certificacion} · ${ETIQUETA[a.estado]} · ${a.diasRestantes} ${Math.abs(a.diasRestantes) === 1 ? 'día' : 'días'}`)
           .join('\n') + `\n\n${appUrl}/admin`;
 
       await transporte.sendMail({
